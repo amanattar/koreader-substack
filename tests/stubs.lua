@@ -130,14 +130,29 @@ m["ui/widget/container/widgetcontainer"] = Widget
 m["ui/widget/container/inputcontainer"] = Widget
 m["ui/geometry"] = Widget
 m["ui/gesturerange"] = Widget
+-- KOReader places modal windows above every ordinary dialog, regardless of
+-- show order. A dialog behind a full-screen feed cannot receive the next tap.
+local layers = { normal = {}, modal = {} }
+local function current()
+    shown = layers.modal[#layers.modal] or layers.normal[#layers.normal]
+end
 m["ui/uimanager"] = {
     show = function(_, o)
-        shown = o
+        local layer = o.modal and layers.modal or layers.normal
+        layer[#layer + 1] = o
+        current()
     end,
     close = function(_, o)
         if o.onCloseWidget then
             o:onCloseWidget()
         end
+        local layer = o.modal and layers.modal or layers.normal
+        for i = #layer, 1, -1 do
+            if layer[i] == o then
+                table.remove(layer, i)
+            end
+        end
+        current()
     end,
     setDirty = function() end,
     forceRePaint = function() end,
@@ -145,9 +160,17 @@ m["ui/uimanager"] = {
         cb()
     end,
 }
-for _, name in ipairs({ "infomessage", "buttondialog", "confirmbox", "inputdialog" }) do
-    m["ui/widget/" .. name] = Widget
-end
+m["ui/widget/infomessage"] = Widget:extend({ modal = true })
+m["ui/widget/confirmbox"] = Widget:extend({ modal = true })
+m["ui/widget/buttondialog"] = Widget
+m["ui/widget/inputdialog"] = Widget:extend({
+    onShowKeyboard = function(self)
+        self.keyboard_open = true
+    end,
+    getInputValue = function(self)
+        return self.input
+    end,
+})
 m["ui/network/manager"] = {
     isConnected = function()
         return online

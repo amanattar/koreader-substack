@@ -477,7 +477,9 @@ function Substack:options(feed)
             self:save()
         end)
     end
+    -- The feed is modal. KOReader stacks ordinary dialogs underneath it.
     dialog = Dialog:new({
+        modal = true,
         title = "Substack",
         buttons = {
             option(_("Downloads"), function()
@@ -497,6 +499,7 @@ function Substack:options(feed)
             option(_("Post limit") .. "  ·  " .. self.settings.post_limit, function()
                 local input
                 input = Input:new({
+                    modal = true,
                     title = _("Post limit (1–100)"),
                     input = tostring(self.settings.post_limit),
                     text_type = "number",

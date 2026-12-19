@@ -2,7 +2,7 @@
 
 Read your Substack inbox as books in KOReader. Tap a post and use your usual fonts, margins, dictionary, highlights and page turns. Close it and the temporary EPUB goes away. **Posts stay out of KOReader’s reading statistics by default.**
 
-**[Download the plugin ZIP](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.2/substack.koplugin-v1.1.0-beta.2.zip)** · [Beta release and checksums](https://github.com/amanattar/koreader-substack/releases/tag/v1.1.0-beta.2) · [MIT license](LICENSE.txt)
+**[Download the plugin ZIP](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.3/substack.koplugin-v1.1.0-beta.3.zip)** · [Beta release and checksums](https://github.com/amanattar/koreader-substack/releases/tag/v1.1.0-beta.3) · [MIT license](LICENSE.txt)
 
 Designed for the standard KOReader interface. No ZenOS or companion app required.
 
@@ -38,7 +38,7 @@ On another supported touchscreen device, launch KOReader normally and use its ow
 
 ## 2. Install the plugin
 
-1. Download [`substack.koplugin-v1.1.0-beta.2.zip`](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.2/substack.koplugin-v1.1.0-beta.2.zip). Extract it on your computer. If you have the source archive, open the extracted project and find the inner `substack.koplugin` folder.
+1. Download [`substack.koplugin-v1.1.0-beta.3.zip`](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.3/substack.koplugin-v1.1.0-beta.3.zip). Extract it on your computer. If you have the source archive, open the extracted project and find the inner `substack.koplugin` folder.
 2. Exit KOReader and connect the Kindle by USB. Open the **Kindle** drive, then **koreader → plugins**.
 3. **Upgrading from anserina’s plugin or a previous build?** Move the old `substack.koplugin` folder to a private backup on your computer. Both use the same plugin name. Keep only one copy in `plugins`. Leave `koreader/settings` in place to reuse your existing session and downloads.
 4. Copy the entire new **`substack.koplugin`** folder into **`plugins`**. Check the path below. No extra folder, ZIP or installer is needed.
@@ -117,6 +117,7 @@ This switch leaves previous statistics intact, including posts counted by earlie
 | --- | --- |
 | No KOReader icon on Kindle | Use the launcher table above. Installing this plugin alone cannot launch KOReader. |
 | No Substack Reader in Tools | Check the `main.lua` path, then **Tools → More tools → Plugin management**. Enable **Substack Reader** and restart KOReader fully. |
+| The ☰ menu only appears after closing Substack | Upgrade to v1.1.0-beta.3 or newer and fully restart KOReader. The options and Post limit dialogs should open over the feed. |
 | No session | Check the file name, plain-text format and single value. Reopen the feed. The sample works without a session. |
 | No posts or stale results | Check Wi-Fi, **Offline mode**, the device clock and your session. Refresh. If needed, lower **Post limit** and try a current KOReader build with its bundled certificates. |
 | An article is missing or partial | Check your access in the browser. Substack can return previews, restrict content or change its unofficial endpoints. Audio, video and interactive embeds are omitted. |

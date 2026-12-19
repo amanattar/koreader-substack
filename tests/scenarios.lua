@@ -45,7 +45,11 @@ local function write(path, bytes)
     f:close()
 end
 local function option(plugin, feed, name)
-    plugin:options(feed)
+    assert(shown == feed and feed.owner == plugin)
+    feed:paintTo(bb, 0, 0)
+    local offset = math.floor(27 * S)
+    feed:onFeedTap(nil, { pos = { x = W - offset, y = offset } })
+    assert(shown ~= feed and shown.title == "Substack", "Options must open above the feed")
     for _, row in ipairs(shown.buttons) do
         if row[1].text:sub(1, #name) == name then
             row[1].callback()
@@ -53,6 +57,11 @@ local function option(plugin, feed, name)
         end
     end
     error("Missing option " .. name)
+end
+local function confirm()
+    local dialog = shown
+    require("ui/uimanager"):close(dialog)
+    dialog.ok_callback()
 end
 local function close(path)
     local reader = open(path)
@@ -67,6 +76,13 @@ fresh:addToMainMenu(menus)
 assert(menus.substack.sorting_hint == "tools")
 menus.substack.callback()
 assert(fresh.feed and fresh.feed.status == "No session")
+option(fresh, fresh.feed, "Close")
+assert(shown == fresh.feed)
+option(fresh, fresh.feed, "Post limit")
+assert(shown.keyboard_open and shown.input == "20", "Post limit must open above the feed")
+shown.buttons[1][1].callback()
+assert(shown == fresh.feed)
+print("PASS  Menu tap, close, reopen, post limit dialog and cancel")
 fresh.feed:paintTo(bb, 0, 0)
 -- Tap the welcome screen call to action without ever supplying a session.
 local sampleButton = fresh.feed.hits[#fresh.feed.hits]
@@ -80,6 +96,7 @@ assert(open(opened, true).ui.statistics == nil)
 assert(open(root .. "/post-123.epub").ui.statistics.tracking)
 assert(open(root .. "/substack_native/personal.epub").ui.statistics.tracking)
 close(opened)
+assert(shown == nil, "No hidden dialog should appear when leaving the feed")
 assert(not attributes(opened))
 print("PASS  First run, menu and offline sample without an account")
 
@@ -169,6 +186,8 @@ end
 f:loadFeed(feed, "inbox", nil, true)
 assert(#feed.rows == 20 and #Utils.readJSON(f.cache.inbox).posts == 25)
 respond = success
+assert(shown.timeout)
+require("ui/uimanager"):close(shown)
 feed:paintTo(bb, 0, 0)
 print("PASS  Feed data minimization and fallback on expired session")
 feed:onFeedSwipe(nil, { direction = "west" })
@@ -198,6 +217,8 @@ for _, dims in ipairs({
 }) do
     W, H, S = unpack(dims)
     feed:onSetDimensions({ w = W, h = H })
+    option(f, feed, "Close")
+    assert(shown == feed)
     f:loadFeed(feed, "inbox")
     for page = 1, 10 do
         feed:paintTo(bb, 0, 0)
@@ -266,7 +287,7 @@ assert(globalStats.is_enabled and calls == before)
 print("PASS  Statistics default, opt-in, reload, downloads, no statistics plugin and regular books")
 close(path)
 feed:onFeedHold(nil, { pos = { x = 100, y = 350 } })
-shown.ok_callback()
+confirm()
 assert(#feed.rows == 0 and #f.db:list() == 0 and #f.db:getImagesForPost("123") == 0)
 option(f, feed, "Keep downloads")
 option(f, feed, "Download images")
@@ -282,8 +303,11 @@ option(f, feed, "Offline mode")
 before = calls
 f:loadFeed(feed, "inbox", nil, true)
 assert(calls == before and #feed.rows == 20)
+if shown.timeout then
+    require("ui/uimanager"):close(shown)
+end
 option(f, feed, "Clear offline cache")
-shown.ok_callback()
+confirm()
 assert(#f.db:list() == 0 and not attributes(f.cache.inbox))
 assert(attributes(dir .. "post-123.sdr") and attributes(root .. "/substack_cookie.txt"))
 local legacy = native.create({ id = 999 }, {

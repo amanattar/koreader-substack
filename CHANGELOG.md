@@ -1,5 +1,12 @@
 # Release notes
 
+## v1.1.0-beta.3
+
+- Fixed the ☰ menu opening behind the feed and appearing only after leaving Substack.
+- Fixed the Post limit dialog opening behind the feed.
+- Added tests that tap the menu in portrait and landscape and check that dialogs appear above the feed and close cleanly.
+- Reading statistics remain excluded by default. This update requires no changes to your account or downloads.
+
 ## v1.1.0-beta.2
 
 - Substack posts, downloads and the sample article now skip KOReader’s built-in reading statistics by default, including book counts, reading time and pages.
