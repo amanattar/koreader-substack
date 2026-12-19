@@ -21,6 +21,7 @@ The packaging script uses Python’s standard library. It reads the version from
 ## Before a release
 
 - Test **Tools → Substack Reader → Open sample article** on a clean KOReader installation with no other third-party plugins.
+- With KOReader statistics enabled, read the sample long enough to exceed your minimum page time. Close it and verify it added no statistics. Check that a regular book still counts. Turn **Exclude from statistics** off and reopen the sample to check opt-in tracking. Restore the default and verify earlier totals remain intact.
 - On a device you control, connect a test account. Open a post from each tab, check a heading, highlight text and close to the file browser.
 - Reopen from Downloads offline. Check that the temporary EPUB disappears on close and that a normal book remains unchanged.
 - Verify a failed refresh preserves a previously cached list. Check single removal, clearing all downloads and a restart.

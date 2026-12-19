@@ -95,6 +95,27 @@ function Substack:online()
     return self.api:hasSession() and not self.settings.debug_offline and Network:isConnected()
 end
 
+-- DocSettingsLoad runs after ReaderUI creates all plugins and before any
+-- ReaderReady handler can register a book. ReaderUI creates a fresh statistics
+-- instance per document. Only override that instance, never its shared settings.
+local function skipArticleStats() end
+
+function Substack:onDocSettingsLoad(_, document)
+    local stats = self.ui.statistics
+    if not document or not stats or stats.document ~= document or not Native.owns(document.file) then
+        return
+    end
+    local settings = Utils.readJSON(DataStorage:getSettingsDir() .. "/substack_settings.json")
+    if type(settings) == "table" and settings.exclude_from_statistics == false then
+        return
+    end
+
+    -- Keep the same inactive state as a non-tracked document. The second
+    -- guard covers KOReader recreating its statistics database mid-session.
+    stats.onReaderReady = skipArticleStats
+    stats.initData = skipArticleStats
+end
+
 -- Only the article instance gets a modified return path. Do not change the
 -- ReaderUI class, another book's navigation, or the user's last directory.
 function Substack:onReaderReady()
@@ -464,6 +485,7 @@ function Substack:options(feed)
             end),
             toggle("keep_downloads", _("Keep downloads"), true),
             toggle("show_images", _("Download images"), true),
+            toggle("exclude_from_statistics", _("Exclude from statistics"), true),
             option(
                 self.settings.debug_offline and _("Offline mode  ·  On") or _("Offline mode  ·  Off"),
                 function()

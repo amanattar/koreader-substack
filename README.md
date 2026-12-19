@@ -1,8 +1,8 @@
 # Substack Native for KOReader
 
-Read your Substack inbox as books in KOReader. Tap a post and use your usual fonts, margins, dictionary, highlights and page turns. Close it and the temporary EPUB goes away.
+Read your Substack inbox as books in KOReader. Tap a post and use your usual fonts, margins, dictionary, highlights and page turns. Close it and the temporary EPUB goes away. **Posts stay out of KOReader’s reading statistics by default.**
 
-**[Download the plugin ZIP](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.1/substack.koplugin-v1.1.0-beta.1.zip)** · [Beta release and checksums](https://github.com/amanattar/koreader-substack/releases/tag/v1.1.0-beta.1) · [MIT license](LICENSE.txt)
+**[Download the plugin ZIP](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.2/substack.koplugin-v1.1.0-beta.2.zip)** · [Beta release and checksums](https://github.com/amanattar/koreader-substack/releases/tag/v1.1.0-beta.2) · [MIT license](LICENSE.txt)
 
 Designed for the standard KOReader interface. No ZenOS or companion app required.
 
@@ -12,7 +12,7 @@ Designed for the standard KOReader interface. No ZenOS or companion app required
 
 **Already using KOReader?** Copy the extracted `substack.koplugin` folder into `koreader/plugins/`, restart KOReader and open **Tools → Substack Reader**. Choose **Open sample article** to try it without an account.
 
-[Open KOReader on Kindle](#1-open-koreader-on-kindle) · [Install](#2-install-the-plugin) · [Connect Substack](#4-connect-substack) · [Storage](#storage-and-offline-reading) · [Troubleshooting](#troubleshooting) · [Credits](CREDITS.md)
+[Open KOReader on Kindle](#1-open-koreader-on-kindle) · [Install](#2-install-the-plugin) · [Connect Substack](#4-connect-substack) · [Statistics](#reading-statistics) · [Storage](#storage-and-offline-reading) · [Troubleshooting](#troubleshooting) · [Credits](CREDITS.md)
 
 ## 1. Open KOReader on Kindle
 
@@ -38,7 +38,7 @@ On another supported touchscreen device, launch KOReader normally and use its ow
 
 ## 2. Install the plugin
 
-1. Download [`substack.koplugin-v1.1.0-beta.1.zip`](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.1/substack.koplugin-v1.1.0-beta.1.zip). Extract it on your computer. If you have the source archive, open the extracted project and find the inner `substack.koplugin` folder.
+1. Download [`substack.koplugin-v1.1.0-beta.2.zip`](https://github.com/amanattar/koreader-substack/releases/download/v1.1.0-beta.2/substack.koplugin-v1.1.0-beta.2.zip). Extract it on your computer. If you have the source archive, open the extracted project and find the inner `substack.koplugin` folder.
 2. Exit KOReader and connect the Kindle by USB. Open the **Kindle** drive, then **koreader → plugins**.
 3. **Upgrading from anserina’s plugin or a previous build?** Move the old `substack.koplugin` folder to a private backup on your computer. Both use the same plugin name. Keep only one copy in `plugins`. Leave `koreader/settings` in place to reuse your existing session and downloads.
 4. Copy the entire new **`substack.koplugin`** folder into **`plugins`**. Check the path below. No extra folder, ZIP or installer is needed.
@@ -92,6 +92,14 @@ If the session expires, replace that file with a fresh value from your own signe
 | **× or back arrow** | Close the feed or go back from a publication or Downloads. |
 
 **Optional shortcut** — Open KOReader’s **Settings → Taps and gestures → Gesture manager**, choose an unused gesture, then select **General → Substack Reader**. The same action can be used in a QuickMenu. Menu names may vary with your KOReader language and build.
+
+## Reading statistics
+
+**Will a post count as a book?** By default, no. Starting with v1.1.0-beta.2, Substack posts, offline copies and the sample article are excluded from KOReader’s built-in book count, pages read, reading time and calendar. Your other books follow KOReader’s normal settings. Highlights and reading positions still work.
+
+To include posts, open **Tools → Substack Reader → ☰ → Exclude from statistics** and switch it **Off**. KOReader’s own **Tools → Reading statistics → Enabled** setting must also be on. Changes apply the next time you open a post.
+
+This switch leaves previous statistics intact, including posts counted by earlier versions. It applies only to EPUBs opened by this plugin. Other reading trackers may behave differently.
 
 ## Storage and offline reading
 

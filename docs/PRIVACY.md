@@ -24,6 +24,8 @@ Paths below are relative to the KOReader **settings** directory. On a typical Ki
 | `substack_native/` | Temporary `post-*.epub` files, incomplete `.part` files and potentially valuable KOReader reading metadata. Reserve this folder for the plugin. |
 | `substack_current_post/` | Possible leftovers from the old reader. Review privately after migration. |
 
+**Exclude from statistics** is on by default. While on, opening a plugin article skips tracking in KOReader’s built-in Reading statistics plugin. The switch does not delete existing entries, change the global tracking preference or control third-party trackers.
+
 KOReader itself can keep highlights, progress, sidecars, reading statistics, caches and history outside this directory, depending on its settings. Closing an article and clearing downloads are **not** secure erasure.
 
 ## Changing accounts or handing over the device

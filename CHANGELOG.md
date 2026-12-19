@@ -1,5 +1,12 @@
 # Release notes
 
+## v1.1.0-beta.2
+
+- Substack posts, downloads and the sample article now skip KOReader’s built-in reading statistics by default, including book counts, reading time and pages.
+- Choose **Substack Reader → ☰ → Exclude from statistics → Off** to include posts from the next open, subject to KOReader’s own setting.
+- Previously recorded statistics, other books, highlights and reading progress are unaffected.
+- Tested the tracking behavior with the stock KOReader v2026.07.2 statistics plugin, simulated reading sessions and an isolated SQLite database. Physical device verification is still pending.
+
 ## v1.1.0-beta.1
 
 First standalone beta of this fork. Based on [anserina’s v1.0.3](https://codeberg.org/anserina/substack.koplugin/commit/3263b4133b4bc6aa6d86bd4f17d1b3f104b965de).

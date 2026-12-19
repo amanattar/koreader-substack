@@ -2,7 +2,19 @@ local Main = require("main")
 local native = require("substack_native")
 local Client = require("substack_client")
 local Utils = require("substack_utils")
-local function open(path)
+-- A separate statistics instance per book shares the global preference.
+local globalStats = { is_enabled = true }
+local statsPrototype = { settings = globalStats }
+function statsPrototype:onReaderReady()
+    if self.settings.is_enabled then
+        self:initData()
+    end
+end
+function statsPrototype:initData()
+    self.tracking = true
+end
+
+local function open(path, noStatistics)
     local ui = {
         menu = { registerToMainMenu = function() end },
         document = path and { file = path },
@@ -15,6 +27,14 @@ local function open(path)
     }
     local plugin = Main:new({ ui = ui })
     if path then
+        if not noStatistics then
+            ui.statistics = setmetatable({ document = ui.document }, { __index = statsPrototype })
+        end
+        plugin:onDocSettingsLoad({}, ui.document)
+        -- Statistics may receive ReaderReady before or after Substack.
+        if ui.statistics then
+            ui.statistics:onReaderReady()
+        end
         plugin:onReaderReady()
     end
     return plugin
@@ -52,6 +72,13 @@ fresh.feed:paintTo(bb, 0, 0)
 local sampleButton = fresh.feed.hits[#fresh.feed.hits]
 fresh.feed:onFeedTap(nil, { pos = { x = sampleButton.x + 10, y = sampleButton.y + 10 } })
 assert(opened and attributes(opened) and #fresh.db:list() == 0 and calls == 0)
+local sampleReader = open(opened)
+assert(not sampleReader.ui.statistics.tracking)
+sampleReader.ui.statistics:initData() -- rebuilding the DB must not start tracking
+assert(not sampleReader.ui.statistics.tracking)
+assert(open(opened, true).ui.statistics == nil)
+assert(open(root .. "/post-123.epub").ui.statistics.tracking)
+assert(open(root .. "/substack_native/personal.epub").ui.statistics.tracking)
 close(opened)
 assert(not attributes(opened))
 print("PASS  First run, menu and offline sample without an account")
@@ -186,11 +213,13 @@ assert(opened == dir .. "post-123.epub" and attributes(opened) and not f.feed)
 assert(#f.db:list() == 1 and f.db:getImagesForPost("123")[1].data == png)
 removed = nil
 local reader = open(opened)
+assert(not reader.ui.statistics.tracking and globalStats.is_enabled)
 reader:onPreserveCurrentSession()
 reader:onCloseDocument()
 reader:onCloseWidget()
 assert(attributes(opened) and not removed)
 reader = close(opened)
+assert(not reader.ui.statistics.tracking)
 assert(removed == opened and not attributes(opened))
 reader.ui:showFileManager(opened)
 assert(lastdir == "/books" and oldfile == nil)
@@ -218,6 +247,23 @@ assert(#feed.rows == 1 and feed.rows[1].cached)
 feed:paintTo(bb, 0, 0)
 local path = assert(f:prepare(feed.rows[1]))
 assert(path == opened and calls == before)
+local excluded = open(path)
+assert(not excluded.ui.statistics.tracking)
+option(f, feed, "Exclude from statistics")
+assert(Utils.readJSON(f.settings_file).exclude_from_statistics == false)
+assert(not excluded.ui.statistics.tracking) -- changes apply on next open
+local included = open(path)
+assert(included.ui.statistics.tracking)
+globalStats.is_enabled = false
+assert(not open(path).ui.statistics.tracking and not globalStats.is_enabled)
+option(f, feed, "Exclude from statistics")
+assert(Utils.readJSON(f.settings_file).exclude_from_statistics == true)
+assert(not open(path).ui.statistics.tracking and not globalStats.is_enabled)
+globalStats.is_enabled = true
+assert(not open(path).ui.statistics.tracking)
+assert(open(other).ui.statistics.tracking and included.ui.statistics.tracking)
+assert(globalStats.is_enabled and calls == before)
+print("PASS  Statistics default, opt-in, reload, downloads, no statistics plugin and regular books")
 close(path)
 feed:onFeedHold(nil, { pos = { x = 100, y = 350 } })
 shown.ok_callback()
