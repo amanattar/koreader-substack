@@ -1,0 +1,701 @@
+local UIManager = require("ui/uimanager")
+local Widget = require("ui/widget/container/widgetcontainer")
+local Dispatcher = require("dispatcher")
+local Network = require("ui/network/manager")
+local Info = require("ui/widget/infomessage")
+local Dialog = require("ui/widget/buttondialog")
+local Confirm = require("ui/widget/confirmbox")
+local Input = require("ui/widget/inputdialog")
+local DataStorage = require("datastorage")
+local FileManagerUtil = require("apps/filemanager/filemanagerutil")
+local lfs = require("libs/libkoreader-lfs")
+local util = require("util")
+local API = require("substack_api")
+local DB = require("substack_db")
+local Utils = require("substack_utils")
+local Native = require("substack_native")
+local Feed = require("substack_feed")
+local _ = require("gettext")
+local Substack = Widget:extend({ name = "substack" })
+local TITLE = _("Substack Reader")
+local last = { mode = "inbox", page = 1 }
+
+local function message(text)
+    UIManager:show(Info:new({ text = text, timeout = 4 }))
+end
+local function label(s)
+    return (util.htmlEntitiesToUtf8(tostring(s or "")):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+local function postid(p)
+    return Native.key(p) or ""
+end
+local function shortDate(s)
+    local m, d = tostring(s or ""):match("^%d+%-(%d+)%-(%d+)")
+    local months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+    return m and months[tonumber(m)] and (tonumber(d) .. " " .. months[tonumber(m)]) or ""
+end
+
+function Substack:onDispatcherRegisterActions()
+    Dispatcher:registerAction(
+        "substack_open",
+        { category = "none", event = "SubstackOpen", title = TITLE, general = true }
+    )
+end
+function Substack:init()
+    self:onDispatcherRegisterActions()
+    self.ui.menu:registerToMainMenu(self)
+end
+function Substack:addToMainMenu(items)
+    items.substack = {
+        text = TITLE,
+        sorting_hint = "tools",
+        callback = function()
+            self:onSubstackMain()
+        end,
+    }
+end
+function Substack:onSubstackOpen()
+    self:onSubstackMain()
+end
+function Substack:save()
+    if not Utils.saveJSON(self.settings_file, self.settings) then
+        message(_("Could not save Substack settings."))
+    end
+end
+
+-- Don't touch account data during ordinary book opens. Re-read the session
+-- file at every launch of the feed and keep it out of the preferences.
+function Substack:connect()
+    local dir = DataStorage:getSettingsDir()
+    self.settings_file = dir .. "/substack_settings.json"
+    local settings = Utils.readJSON(self.settings_file)
+    self.settings = type(settings) == "table" and settings or {}
+    if type(self.settings.favourites) ~= "table" then
+        self.settings.favourites = {}
+    end
+    self.settings.post_limit =
+        math.min(100, math.max(1, math.floor(tonumber(self.settings.post_limit) or 20)))
+    if self.settings.cookie ~= nil then
+        self.settings.cookie = nil
+        self:save()
+    end
+    self.api = API:new(Utils.read_txt(dir .. "/substack_cookie.txt"))
+    self.db = DB:new(dir .. "/substack_cache.sqlite3")
+    self.cache = {
+        inbox = dir .. "/substack_inbox_cache.json",
+        saved = dir .. "/substack_saved_cache.json",
+        following = dir .. "/substack_subscriptions_cache.json",
+    }
+    self.pubdir = dir .. "/substack_pub_posts_cache"
+    if not lfs.attributes(self.pubdir) then
+        assert(lfs.mkdir(self.pubdir))
+    end
+end
+function Substack:online()
+    return self.api:hasSession() and not self.settings.debug_offline and Network:isConnected()
+end
+
+-- Only the article instance gets a modified return path. Do not change the
+-- ReaderUI class, another book's navigation, or the user's last directory.
+function Substack:onReaderReady()
+    local ui = self.ui
+    local path = ui.document and ui.document.file
+    if not Native.owns(path) then
+        return
+    end
+    self.article = path
+    local original = ui.showFileManager
+    ui.showFileManager = function(reader, file, ...)
+        if file == path then
+            reader:setLastDirForFileBrowser(FileManagerUtil.getHomeFolder())
+            return original(reader, nil, ...)
+        end
+        return original(reader, file, ...)
+    end
+end
+function Substack:onPreserveCurrentSession()
+    self.reloading = true
+end
+function Substack:onCloseDocument()
+    if self.article and not self.reloading then
+        self.ui:setLastDirForFileBrowser(FileManagerUtil.getHomeFolder())
+        require("readhistory"):removeItemByPath(self.article)
+        self.finished = self.article
+    end
+end
+function Substack:onCloseWidget()
+    -- KOReader has closed the document and flushed the sidecar at this point.
+    if self.finished then
+        Native.remove(self.finished)
+    end
+    if self.feed and not self.feed.closed then
+        UIManager:close(self.feed)
+    end
+    self.api = nil
+end
+function Substack:onSubstackMain()
+    if self.feed and not self.feed.closed then
+        return
+    end
+    local current = self.ui.document and self.ui.document.file
+    if not pcall(self.connect, self) then
+        message(_("Cannot open Substack storage. Check free space and the settings folder."))
+        return
+    end
+    pcall(Native.sweep, current)
+    local feed = Feed:new({ owner = self })
+    self.feed = feed
+    UIManager:show(feed)
+    self:loadFeed(feed, last.mode, last.pub, false, last.page, true)
+end
+
+function Substack:busy(feed, title, fn)
+    if feed.busy or feed.closed then
+        return
+    end
+    feed.busy = true
+    local info = Info:new({ text = title })
+    UIManager:show(info)
+    UIManager:forceRePaint()
+    local ok, result, err = pcall(fn)
+    UIManager:close(info)
+    feed.busy = false
+    if not ok then
+        require("logger").warn("Substack: operation failed")
+        return nil, _("Could not prepare this item. Try refreshing the feed.")
+    end
+    return result, err
+end
+
+function Substack:buildRows(mode, pub, data)
+    local rows = {}
+    if mode == "following" and not pub then
+        local subs = data.publications or data.subscriptions or data.follows or data
+        local seen = {}
+        for _, entry in pairs(subs) do
+            if type(entry) == "table" then
+                local item = entry.publication or entry
+                if type(item) == "table" and item.name then
+                    local pid = tostring(item.id or item.subdomain or item.name)
+                    if not seen[pid] then
+                        rows[#rows + 1] = {
+                            pub = item,
+                            title = label(item.name),
+                            fav = self.settings.favourites[pid] == true,
+                        }
+                        seen[pid] = true
+                    end
+                end
+            end
+        end
+        table.sort(rows, function(a, b)
+            if a.fav ~= b.fav then
+                return a.fav
+            end
+            return a.title:lower() < b.title:lower()
+        end)
+        return rows
+    end
+    local cached = {}
+    for _, post in ipairs(self.db:list()) do
+        cached[post.id] = true
+    end
+    local pubs, dates = {}, {}
+    for _, v in ipairs(data.publications or {}) do
+        pubs[tostring(v.id)] = v
+    end
+    for _, v in ipairs(data.inboxItems or {}) do
+        local id = v.post_id or (v.content_key or ""):match("post:(%d+)")
+        if id then
+            dates[tostring(id)] = v.saved_at or v.inbox_date or v.content_date
+        end
+    end
+    local posts = data.posts or data
+    for _, entry in ipairs(posts) do
+        local p = entry.post or entry
+        local id = postid(p)
+        local publication = pub
+            or pubs[tostring(p.publication_id or entry.publication_id)]
+            or entry.publication
+            or {}
+        if id ~= "" then
+            rows[#rows + 1] = {
+                post = entry,
+                title = label(p.title or _("Untitled")),
+                publication = label(publication.name or Utils.get_pub_name(entry)),
+                subdomain = publication.subdomain,
+                date = shortDate(p.post_date or dates[id]),
+                sort = tostring(dates[id] or p.post_date or ""),
+                cached = cached[id],
+            }
+        end
+    end
+    table.sort(rows, function(a, b)
+        return a.sort > b.sort
+    end)
+    while #rows > self.settings.post_limit do
+        table.remove(rows)
+    end
+    return rows
+end
+
+local function requestError(err)
+    if err == 401 or err == "session" then
+        return _("Check substack_cookie.txt and reopen Substack.")
+    end
+    if err == 403 or err == "content" then
+        return _("Check access to this post and your sign-in.")
+    end
+    if err == 429 then
+        return _("Too many requests. Try again later.")
+    end
+    if err == "size" then
+        return _("Response too large. Try a smaller post limit.")
+    end
+    if err == "connection" then
+        return _("Check Wi-Fi, the device clock and KOReader updates.")
+    end
+    if err == "proxy" then
+        return _("HTTP proxies are unsupported.")
+    end
+    return _("Could not load this item. Check sign-in or try again later.")
+end
+
+function Substack:downloads(feed, page)
+    feed.offerSample = false
+    feed.rows, feed.pub, feed.mode, feed.page = {}, nil, "downloads", page or 1
+    feed.status, feed.empty, feed.hint =
+        _("On this device"), _("No downloads yet"), _("Open a post with Keep downloads on.")
+    local ok, list = pcall(self.db.list, self.db)
+    if not ok then
+        feed.empty, feed.hint = _("Cannot read downloads."), _("Check the offline cache.")
+    else
+        for _, item in ipairs(list) do
+            feed.rows[#feed.rows + 1] = {
+                post = { id = item.id, title = item.title, download_key = item.id },
+                title = label(item.title),
+                publication = label(item.publication),
+                subdomain = item.subdomain,
+                cached = true,
+                date = item.time and os.date("%d %b", tonumber(item.time)) or "",
+            }
+        end
+    end
+    feed:refresh()
+end
+
+-- List endpoints can also return article bodies and account metadata. Persist
+-- only the fields used for listing posts, sorting and opening an article.
+local function compact(data, following)
+    local function publication(v)
+        if type(v) == "table" then
+            return { id = v.id, name = v.name, subdomain = v.subdomain }
+        end
+    end
+    local result = { publications = {} }
+    local pubs = data.publications or (following and (data.subscriptions or data.follows or data)) or {}
+    for _, v in pairs(pubs) do
+        if type(v) == "table" then
+            result.publications[#result.publications + 1] = publication(v.publication or v)
+        end
+    end
+    if following then
+        return result
+    end
+    result.posts = {}
+    result.inboxItems = {}
+    for _, v in ipairs(data.inboxItems or {}) do
+        result.inboxItems[#result.inboxItems + 1] = {
+            post_id = v.post_id,
+            content_key = v.content_key,
+            saved_at = v.saved_at,
+            inbox_date = v.inbox_date,
+            content_date = v.content_date,
+        }
+    end
+    for _, entry in ipairs(data.posts or data) do
+        local v = entry.post or entry
+        result.posts[#result.posts + 1] = {
+            id = v.id,
+            slug = v.slug,
+            publication_id = v.publication_id or entry.publication_id,
+            title = v.title,
+            subtitle = v.subtitle,
+            publication = publication(entry.publication or v.publication),
+            post_date = v.post_date,
+            canonical_url = v.canonical_url or v.url,
+            language = v.language,
+        }
+    end
+    return result
+end
+
+function Substack:loadFeed(feed, mode, pub, force, page, opening)
+    if feed.closed then
+        return
+    end
+    if mode == "downloads" then
+        return self:downloads(feed, page)
+    end
+    local failure
+    local file = self.cache[mode]
+    if pub then
+        if not tostring(pub.subdomain or ""):match("^[%w%-]+$") then
+            message(_("This publication has no Substack address."))
+            return
+        end
+        file = self.pubdir .. "/" .. pub.subdomain .. ".json"
+    end
+    local data = Utils.readJSON(file)
+    local online = self:online()
+    local modified = lfs.attributes(file, "modification")
+    local stale = not modified or os.time() - modified > 1800
+    if online and (force or type(data) ~= "table" or (stale and (opening or not page))) then
+        local fresh, err = self:busy(feed, _("Updating Substack…"), function()
+            local limit = self.settings.post_limit
+            if pub then
+                return self.api:getPublicationPosts(pub.subdomain, limit)
+            end
+            if mode == "inbox" then
+                return self.api:getInbox(limit)
+            end
+            if mode == "saved" then
+                return self.api:getSaved(limit)
+            end
+            return self.api:getSubscriptions()
+        end)
+        if
+            type(fresh) == "table"
+            and not fresh.errors
+            and (
+                fresh.posts
+                or fresh.publications
+                or fresh.follows
+                or fresh.subscriptions
+                or #fresh > 0
+                or not next(fresh)
+            )
+        then
+            local ok, reduced = pcall(compact, fresh, mode == "following" and not pub)
+            if ok then
+                data = reduced
+            end
+            if not ok then
+                failure = requestError("format")
+            elseif not Utils.saveJSON(file, data) then
+                message(_("Could not save this list for offline use."))
+            end
+        else
+            failure = requestError(err)
+            if data then
+                message(_("Showing cached results.") .. " " .. failure)
+            end
+        end
+    elseif force then
+        message(
+            self.api:hasSession() and _("Connect to Wi-Fi and turn off offline mode to refresh.")
+                or requestError("session")
+        )
+    end
+    feed.mode, feed.pub, feed.page = mode, pub, page or 1
+    feed.rows = {}
+    feed.empty, feed.hint, feed.offerSample = nil, nil, false
+    if type(data) == "table" then
+        local ok, rows = pcall(self.buildRows, self, mode, pub, data)
+        if ok then
+            feed.rows = rows
+        else
+            feed.empty = _("Could not read this list.")
+        end
+    elseif not self.api:hasSession() then
+        feed.empty = _("Connect your Substack account")
+        feed.hint = _("See the README for account setup.")
+        feed.offerSample = true
+    else
+        feed.empty = online and _("Could not load posts.") or _("No offline list yet.")
+        feed.hint = failure
+            or online and _("Check your sign-in, then tap refresh.")
+            or _("Connect to Wi-Fi and tap refresh.")
+    end
+    local ts = lfs.attributes(file, "modification")
+    feed.status = not self.api:hasSession() and _("No session")
+        or not online and _("Offline")
+        or ts and os.date("%d %b   %H:%M", ts)
+        or ""
+    feed:refresh()
+end
+function Substack:toggleFavourite(pub, feed)
+    local id = tostring(pub.id or pub.subdomain or pub.name)
+    self.settings.favourites[id] = not self.settings.favourites[id] or nil
+    self:save()
+    self:loadFeed(feed, "following")
+end
+function Substack:options(feed)
+    local dialog
+    local function option(text, fn)
+        return {
+            {
+                text = text,
+                callback = function()
+                    UIManager:close(dialog)
+                    fn()
+                end,
+            },
+        }
+    end
+    local function reload()
+        self:loadFeed(feed, feed.mode, feed.pub, false, feed.page)
+    end
+    local function toggle(key, text, default)
+        local enabled = self.settings[key]
+        if enabled == nil then
+            enabled = default
+        end
+        return option(text .. "  ·  " .. (enabled and _("On") or _("Off")), function()
+            self.settings[key] = not enabled
+            self:save()
+        end)
+    end
+    dialog = Dialog:new({
+        title = "Substack",
+        buttons = {
+            option(_("Downloads"), function()
+                self:downloads(feed)
+            end),
+            toggle("keep_downloads", _("Keep downloads"), true),
+            toggle("show_images", _("Download images"), true),
+            option(
+                self.settings.debug_offline and _("Offline mode  ·  On") or _("Offline mode  ·  Off"),
+                function()
+                    self.settings.debug_offline = not self.settings.debug_offline
+                    self:save()
+                    reload()
+                end
+            ),
+            option(_("Post limit") .. "  ·  " .. self.settings.post_limit, function()
+                local input
+                input = Input:new({
+                    title = _("Post limit (1–100)"),
+                    input = tostring(self.settings.post_limit),
+                    text_type = "number",
+                    buttons = {
+                        {
+                            {
+                                text = _("Cancel"),
+                                callback = function()
+                                    UIManager:close(input)
+                                end,
+                            },
+                            {
+                                text = _("Save"),
+                                is_enter_default = true,
+                                callback = function()
+                                    local n = tonumber(input:getInputValue())
+                                    if not n or n < 1 or n > 100 or n ~= math.floor(n) then
+                                        message(_("Choose 1–100."))
+                                        return
+                                    end
+                                    self.settings.post_limit = n
+                                    UIManager:close(input)
+                                    self:save()
+                                    self:loadFeed(feed, feed.mode, feed.pub, true)
+                                end,
+                            },
+                        },
+                    },
+                })
+                UIManager:show(input)
+                input:onShowKeyboard()
+            end),
+            option(_("Clear offline cache"), function()
+                UIManager:show(Confirm:new({
+                    text = _(
+                        "Remove downloaded Substack lists, posts and pictures? Your highlights and reading positions stay on the device."
+                    ),
+                    ok_text = _("Clear"),
+                    ok_callback = function()
+                        local ok = pcall(function()
+                            self.db:clearCache()
+                            local function remove(path)
+                                if lfs.attributes(path, "mode") == "file" then
+                                    assert(os.remove(path))
+                                end
+                            end
+                            for _, file in pairs(self.cache) do
+                                remove(file)
+                                remove(file .. ".part")
+                            end
+                            for file in lfs.dir(self.pubdir) do
+                                if file:match("^[%w%-]+%.json$") or file:match("^[%w%-]+%.json%.part$") then
+                                    remove(self.pubdir .. "/" .. file)
+                                end
+                            end
+                        end)
+                        if not ok then
+                            message(_("Could not clear all downloads. Check free space."))
+                            return
+                        end
+                        feed.rows, feed.status, feed.empty, feed.hint =
+                            {}, "", _("Offline cache cleared."), _("Tap refresh to fetch a new list.")
+                        feed:refresh()
+                    end,
+                }))
+            end),
+            option(_("Open sample article"), function()
+                self:openPost(feed, { sample = true, cached = true })
+            end),
+            option(_("Close"), function() end),
+        },
+    })
+    UIManager:show(dialog)
+end
+
+function Substack:forget(feed, row)
+    if not row.cached then
+        message(_("Open this post first to download it."))
+        return
+    end
+    UIManager:show(Confirm:new({
+        text = _(
+            "Remove this offline copy? Your Substack account and KOReader annotations will stay unchanged."
+        ),
+        ok_text = _("Remove"),
+        ok_callback = function()
+            if not pcall(self.db.removePost, self.db, postid(row.post.post or row.post)) then
+                message(_("Could not remove this download."))
+                return
+            end
+            row.cached = false
+            if feed.mode == "downloads" then
+                self:downloads(feed, feed.page)
+            else
+                feed:refresh()
+            end
+        end,
+    }))
+end
+
+local function sample()
+    return Native.create({ slug = "sample", publication_id = "local" }, {
+        title = "A walk before breakfast",
+        publication = "Substack Reader  ·  Sample",
+        metadata = { subtitle = "A short tour of native reading, available without Wi-Fi." },
+        html_content = [[
+            <p>At six, even the bakery was quiet. One light burned over the counter and a blackbird was practising the first three notes of a song.</p>
+            <p>By the canal I had found a bench, a warm loaf and ten minutes to read.</p>
+            <h2>Make this page yours</h2>
+            <p>Tap the bottom of the page to change the type size or spacing. Hold a word for the dictionary, or drag to highlight a line.</p>
+            <h2>Back to your inbox</h2>
+            <p>Use the file browser button to close this article. Open Tools, then Substack Reader to return to the feed. This sample leaves no offline download.</p>
+        ]],
+    }, {})
+end
+
+function Substack:download(row, p, id)
+    if not self.api:hasSession() then
+        return nil, requestError("session")
+    end
+    if not self:online() then
+        return nil, _("Connect to Wi-Fi and turn off offline mode first.")
+    end
+    local full, err = self.api:getPostByUrl(p.canonical_url or p.url, p.id, row.subdomain, p.slug)
+    if not full then
+        return nil, requestError(err)
+    end
+    local fp = full.post or full
+    local html = fp.body_html or ""
+    if html == "" then
+        return nil, requestError("content")
+    end
+    local pictures, total, attempts = {}, 0, 0
+    html = html:gsub("<img%s[^>]*>", function(tag)
+        if self.settings.show_images == false or attempts >= 12 or total >= 6 * 1024 * 1024 then
+            return ""
+        end
+        local url = tag:match('%ssrc%s*=%s*"([^"]+)"') or tag:match("%ssrc%s*=%s*'([^']+)'")
+        if not url or not url:match("^https://") then
+            return ""
+        end
+        url = util.htmlEntitiesToUtf8(url):gsub("f_auto", "f_jpg"):gsub("f_webp", "f_jpg")
+        attempts = attempts + 1
+        local ok, bytes = pcall(self.api.downloadData, self.api, url)
+        if not ok or type(bytes) ~= "string" or total + #bytes > 6 * 1024 * 1024 then
+            return ""
+        end
+        local ext = Native.imageType(bytes)
+        if not ext then
+            return ""
+        end
+        total = total + #bytes
+        local hash = id:gsub("[^%w%-]", "") .. "_" .. (#pictures + 1)
+        pictures[#pictures + 1] = { url_hash = hash, data = bytes, extension = ext }
+        return '<img src="images/' .. hash .. "." .. ext .. '" />'
+    end)
+    local record = {
+        id = id,
+        title = fp.title or row.title,
+        publication = row.publication,
+        subdomain = row.subdomain or "",
+        html_content = html,
+        metadata = {
+            post_date = fp.post_date or p.post_date,
+            canonical_url = fp.canonical_url or p.canonical_url,
+            publishedBylines = fp.publishedBylines,
+            subtitle = fp.subtitle or p.subtitle,
+            language = fp.language or p.language,
+        },
+    }
+    return record, pictures
+end
+
+function Substack:prepare(row)
+    if row.sample then
+        return sample()
+    end
+    local p = row.post.post or row.post
+    local id = postid(p)
+    local record = self.db:getPost(id)
+    if
+        record
+        and (
+            (record.html_content or ""):find("(No content found.)", 1, true)
+            or (record.html_content or ""):find("(Post is paywalled. Check cookie.)", 1, true)
+        )
+    then
+        record = nil
+    end
+    if record then
+        return Native.create(row.post, record, self.db:getImagesForPost(id))
+    end
+    local fresh, pictures = self:download(row, p, id)
+    if not fresh then
+        return nil, pictures
+    end
+    local path = Native.create(row.post, fresh, pictures)
+    if self.settings.keep_downloads ~= false then
+        row.cached = pcall(self.db.savePost, self.db, fresh, pictures)
+        if not row.cached then
+            message(_("Could not keep an offline copy."))
+        end
+    end
+    return path
+end
+function Substack:openPost(feed, row)
+    local path, err = self:busy(
+        feed,
+        row.cached and _("Opening article…") or _("Downloading article…"),
+        function()
+            return self:prepare(row)
+        end
+    )
+    if not path then
+        message(err or _("Unable to open article."))
+        return
+    end
+    last = { mode = feed.mode, pub = feed.pub, page = feed.page }
+    UIManager:close(feed)
+    UIManager:nextTick(function()
+        FileManagerUtil.openFile(self.ui, path, nil, true)
+    end)
+end
+return Substack

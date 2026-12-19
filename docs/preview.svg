@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 706" width="1080" height="706" role="img" aria-labelledby="title desc">
+  <title id="title">From the Substack inbox to a KOReader book</title>
+  <desc id="desc">Two illustrated screens show the three feed tabs, a list of fictional posts, and the sample article A walk before breakfast in a large serif font.</desc>
+  <style>
+    text {font-family:"Helvetica Neue",Arial,sans-serif; fill:#181a19}
+    .eyebrow {font-size:15px;font-weight:700;letter-spacing:2.5px;fill:#40534b}
+    .top {font-size:26px;font-weight:700}
+    .tab {font-size:18px}
+    .small {font-size:16px;fill:#505451}
+    .name {font-size:16px;font-weight:600;fill:#444745}
+    .post {font-size:22px;font-weight:650}
+    .serif {font-family:Georgia,"Times New Roman",serif}
+    .ink {fill:none;stroke:#171a18;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect width="1080" height="706" rx="22" fill="#e5ebe6"/>
+  <text x="48" y="46" class="eyebrow">01  /  CHOOSE A POST</text>
+  <text x="586" y="46" class="eyebrow">02  /  READ IN KOREADER</text>
+  <g transform="translate(46 69)">
+    <rect width="448" height="599" x="3" y="5" rx="9" fill="#ced7d0"/>
+    <rect width="448" height="599" rx="9" fill="#fff" stroke="#202623" stroke-width="2"/>
+    <path class="ink" d="M20 23l17 17m0-17L20 40m381-17h23m-23 8h23m-23 8h23M372 30a11 11 0 1 0-3 10M372 21v10h-10"/>
+    <text x="55" y="41" class="top">Substack</text>
+    <rect x="19" y="62" width="410" height="40" fill="none" stroke="#171a18" stroke-width="1.5"/>
+    <rect x="19" y="62" width="137" height="40" fill="#171a18"/>
+    <path d="M292 62v40" stroke="#171a18"/>
+    <g class="tab" text-anchor="middle"><text x="87" y="89" style="fill:white">Inbox</text><text x="224" y="89">Saved</text><text x="360" y="89">Following</text></g>
+    <text x="19" y="132" class="name">Posts  ·  20</text><text x="429" y="132" text-anchor="end" class="small">27 Aug   08:20</text>
+    <path d="M19 146h410" stroke="#252825" stroke-width="1.5"/>
+    <g transform="translate(19 0)">
+      <text class="name" y="173">Field notes</text><text class="small" y="173" x="410" text-anchor="end">27 Aug   ·   Offline</text>
+      <text class="post" y="207">A walk before breakfast</text>
+      <text class="name" y="254">The Long Table</text><text class="small" y="254" x="410" text-anchor="end">26 Aug</text>
+      <text class="post" y="288">The last tomatoes of summer</text>
+      <text class="name" y="335">Small Hours</text><text class="small" y="335" x="410" text-anchor="end">24 Aug   ·   Offline</text>
+      <text class="post" y="369">What we hear after midnight</text>
+      <text class="name" y="416">In the Margins</text><text class="small" y="416" x="410" text-anchor="end">23 Aug</text>
+      <text class="post" y="450">Why I still keep a paper map</text>
+      <text class="name" y="497">Sunday Letters</text><text class="small" y="497" x="410" text-anchor="end">21 Aug</text>
+      <text class="post" y="531">A small library by the sea</text>
+      <path d="M0 227h410M0 308h410M0 389h410M0 470h410M0 551h410" stroke="#b9beba"/>
+    </g>
+    <text x="224" y="582" text-anchor="middle" class="tab">1  /  4</text><path d="M411 566l8 8-8 8" class="ink"/>
+  </g>
+  <g transform="translate(540 365)" fill="none" stroke="#40534b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-17 0h34m-11-11L17 0 6 11"/>
+  </g>
+  <g transform="translate(586 69)">
+    <rect width="448" height="599" x="3" y="5" rx="9" fill="#ced7d0"/>
+    <rect width="448" height="599" rx="9" fill="#fff" stroke="#202623" stroke-width="2"/>
+    <text x="31" y="48" class="serif" font-size="18">Substack Reader  ·  Sample</text>
+    <text x="30" y="97" class="serif" font-size="30" font-weight="bold">A walk before breakfast</text>
+    <text x="31" y="137" class="serif" font-size="21" font-style="italic">
+      <tspan>A short tour of native reading,</tspan><tspan x="31" dy="29">available without Wi-Fi.</tspan>
+    </text>
+    <path d="M31 193h386" stroke="#696a69"/>
+    <g class="serif" font-size="23">
+      <text class="serif" x="31" y="237">
+        <tspan>At six, even the bakery was quiet.</tspan>
+        <tspan x="31" dy="34">One light burned over the counter</tspan>
+        <tspan x="31" dy="34">and a blackbird was practising the</tspan>
+        <tspan x="31" dy="34">first three notes of a song.</tspan>
+        <tspan x="53" dy="42">By the canal I had found a bench,</tspan>
+        <tspan x="31" dy="34">a warm loaf and ten minutes to read.</tspan>
+      </text>
+      <text x="31" y="475" font-size="25" font-weight="bold" class="serif">Make this page yours</text>
+      <text x="31" y="517" class="serif">Tap the bottom of the page to</text>
+      <text x="31" y="549" class="serif">change the type size or spacing.</text>
+    </g>
+    <path stroke="#d3d5d2" stroke-width="3" d="M32 577h316"/><path stroke="#282a29" stroke-width="3" d="M32 577h150"/>
+    <text x="416" y="583" text-anchor="end" class="small">1 / 2</text>
+  </g>
+</svg>
